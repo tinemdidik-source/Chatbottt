@@ -288,3 +288,89 @@ jobs:
               if(m.role==='user'){const b=document.createElement('div');b.textContent=m.text;d.appendChild(b)}
               else{
                 const b=document.createElement('div');b.className='md';paint(b,m.text);d.appendChild(b);
+                if(m.text&&i===c.messages.length-1&&!ctrl){
+                  const t=document.createElement('div');t.className='tools';
+                  t.innerHTML='<button data-a="copy">Salin</button><button data-a="redo">Ulangi</button>';
+                  t.querySelector('[data-a=copy]').onclick=e=>{navigator.clipboard.writeText(m.text);e.target.textContent='Tersalin'};
+                  t.querySelector('[data-a=redo]').onclick=()=>{c.messages.pop();c.messages.push({role:'model',text:''});save();render();run(c)};
+                  d.appendChild(t);
+                }
+              }
+              box.appendChild(d);
+            });
+            $('#scroll').scrollTop=$('#scroll').scrollHeight;
+          }
+          function busy(on){const g=$('#go');g.textContent=on?'■':'↑';g.classList.toggle('stop',on);g.setAttribute('aria-label',on?'Hentikan':'Kirim')}
+
+          async function run(c){
+            const last=c.messages[c.messages.length-1];
+            const el=document.querySelector('#msgs .msg:last-child .md');
+            el.classList.add('dots');
+            const contents=c.messages.slice(0,-1).map(m=>({role:m.role,parts:[{text:m.text}]}));
+            ctrl=new AbortController();busy(true);
+            try{
+              const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:streamGenerateContent?alt=sse`,{
+                method:'POST',signal:ctrl.signal,
+                headers:{'Content-Type':'application/json','x-goog-api-key':cfg.key},
+                body:JSON.stringify({systemInstruction:{parts:[{text:cfg.sys}]},contents})
+              });
+              if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.error?.message||'Permintaan gagal (HTTP '+r.status+')')}
+              const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
+              for(;;){
+                const {done,value}=await rd.read();if(done)break;
+                buf+=dec.decode(value,{stream:true});
+                const lines=buf.split('\n');buf=lines.pop();
+                for(const l of lines){
+                  if(!l.startsWith('data:'))continue;
+                  try{
+                    const j=JSON.parse(l.slice(5));
+                    const t=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
+                    if(t){el.classList.remove('dots');last.text+=t;paint(el,last.text);$('#scroll').scrollTop=$('#scroll').scrollHeight}
+                  }catch{}
+                }
+              }
+            }catch(e){
+              if(e.name!=='AbortError')last.text+=(last.text?'\n\n':'')+'⚠️ '+e.message;
+            }finally{
+              ctrl=null;busy(false);
+              if(!last.text)c.messages.pop();
+              save();render();
+            }
+          }
+          function send(text){
+            text=text.trim();if(!text||ctrl)return;
+            if(!cfg.key){openSet();return}
+            let c=active();
+            if(!c){c={id:Date.now().toString(36),title:text.slice(0,40),messages:[]};chats.unshift(c);cur=c.id}
+            c.messages.push({role:'user',text},{role:'model',text:''});
+            save();render();run(c);
+          }
+
+          function openSet(){$('#key').value=cfg.key;$('#model').value=cfg.model;$('#sys').value=cfg.sys;$('#set').showModal()}
+          $('#open-set').onclick=openSet;
+          $('#cancel').onclick=()=>$('#set').close();
+          $('#save').onclick=()=>{cfg={key:$('#key').value.trim(),model:$('#model').value.trim()||DEF.model,sys:$('#sys').value.trim()||DEF.sys};store.set('cfg',cfg);$('#set').close()};
+          $('#new').onclick=()=>{if(ctrl)return;cur=null;save();render();$('#side').classList.remove('open');$('#in').focus()};
+          $('#menu').onclick=()=>$('#side').classList.toggle('open');
+          $('#f').onsubmit=e=>{e.preventDefault();if(ctrl){ctrl.abort();return}const t=$('#in').value;$('#in').value='';fit();send(t)};
+          const fit=()=>{const t=$('#in');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,200)+'px'};
+          $('#in').addEventListener('input',fit);
+          $('#in').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#f').requestSubmit()}});
+          render();
+          if(!cfg.key)setTimeout(openSet,300);
+          </script>
+          </body>
+          </html>
+          CHAT_EOF_MARKER
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Chat-AI-APK
+          path: app/build/outputs/apk/debug/*.apk
