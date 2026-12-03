@@ -1,0 +1,290 @@
+name: Build APK
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create project files
+        run: |
+          mkdir -p app/src/main/java/com/chatai/app app/src/main/assets app/src/main/res/drawable app/src/main/res/values app/src/main/res/mipmap-anydpi-v26
+          cat > settings.gradle.kts <<'CHAT_EOF_MARKER'
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "ChatAI"
+          include(":app")
+          CHAT_EOF_MARKER
+          cat > build.gradle.kts <<'CHAT_EOF_MARKER'
+          plugins {
+              id("com.android.application") version "8.5.2" apply false
+              id("org.jetbrains.kotlin.android") version "2.0.20" apply false
+          }
+          CHAT_EOF_MARKER
+          cat > gradle.properties <<'CHAT_EOF_MARKER'
+          org.gradle.jvmargs=-Xmx3g
+          android.useAndroidX=true
+          kotlin.code.style=official
+          CHAT_EOF_MARKER
+          cat > app/build.gradle.kts <<'CHAT_EOF_MARKER'
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+          android {
+              namespace = "com.chatai.app"
+              compileSdk = 34
+              defaultConfig {
+                  applicationId = "com.chatai.app"
+                  minSdk = 29
+                  targetSdk = 34
+                  versionCode = 1
+                  versionName = "1.0"
+              }
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+          dependencies {
+              implementation("androidx.webkit:webkit:1.11.0")
+          }
+          CHAT_EOF_MARKER
+          cat > app/src/main/AndroidManifest.xml <<'CHAT_EOF_MARKER'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <application
+                  android:allowBackup="true"
+                  android:icon="@mipmap/ic_launcher"
+                  android:label="@string/app_name"
+                  android:theme="@style/Theme.App">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:windowSoftInputMode="adjustResize"
+                      android:configChanges="orientation|screenSize|keyboardHidden|uiMode">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          CHAT_EOF_MARKER
+          cat > app/src/main/java/com/chatai/app/MainActivity.kt <<'CHAT_EOF_MARKER'
+          package com.chatai.app
+
+          import android.annotation.SuppressLint
+          import android.app.Activity
+          import android.content.Intent
+          import android.os.Bundle
+          import android.webkit.WebResourceRequest
+          import android.webkit.WebResourceResponse
+          import android.webkit.WebView
+          import android.webkit.WebViewClient
+          import androidx.webkit.WebViewAssetLoader
+
+          class MainActivity : Activity() {
+              private lateinit var web: WebView
+
+              @SuppressLint("SetJavaScriptEnabled")
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  val loader = WebViewAssetLoader.Builder()
+                      .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+                      .build()
+                  web = WebView(this)
+                  setContentView(web)
+                  web.settings.javaScriptEnabled = true
+                  web.settings.domStorageEnabled = true
+                  web.webViewClient = object : WebViewClient() {
+                      override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                          loader.shouldInterceptRequest(request.url)
+
+                      override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                          if (request.url.host == "appassets.androidplatform.net") return false
+                          startActivity(Intent(Intent.ACTION_VIEW, request.url))
+                          return true
+                      }
+                  }
+                  web.loadUrl("https://appassets.androidplatform.net/assets/index.html")
+              }
+          }
+          CHAT_EOF_MARKER
+          cat > app/src/main/res/values/strings.xml <<'CHAT_EOF_MARKER'
+          <resources><string name="app_name">Chat AI</string></resources>
+          CHAT_EOF_MARKER
+          cat > app/src/main/res/values/colors.xml <<'CHAT_EOF_MARKER'
+          <resources><color name="ic_bg">#FFC96442</color></resources>
+          CHAT_EOF_MARKER
+          cat > app/src/main/res/values/themes.xml <<'CHAT_EOF_MARKER'
+          <resources>
+              <style name="Theme.App" parent="android:Theme.DeviceDefault.DayNight">
+                  <item name="android:windowActionBar">false</item>
+                  <item name="android:windowNoTitle">true</item>
+              </style>
+          </resources>
+          CHAT_EOF_MARKER
+          cat > app/src/main/res/drawable/ic_fg.xml <<'CHAT_EOF_MARKER'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#FFFFFFFF"
+                  android:pathData="M32,38 L76,38 Q80,38 80,42 L80,62 Q80,66 76,66 L52,66 L40,76 L40,66 L32,66 Q28,66 28,62 L28,42 Q28,38 32,38 Z" />
+          </vector>
+          CHAT_EOF_MARKER
+          cat > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'CHAT_EOF_MARKER'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_bg" />
+              <foreground android:drawable="@drawable/ic_fg" />
+          </adaptive-icon>
+          CHAT_EOF_MARKER
+          cat > app/src/main/assets/index.html <<'CHAT_EOF_MARKER'
+          <!DOCTYPE html>
+          <html lang="id">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+          <title>Chat AI</title>
+          <style>
+          :root{--bg:#faf9f5;--side:#f0eee6;--text:#1f1e1d;--muted:#76746d;--line:#e3e0d5;--accent:#c96442;--bubble:#ebe8dd;--card:#fff;--code:#f3f1ea}
+          @media(prefers-color-scheme:dark){:root{--bg:#262624;--side:#1f1e1d;--text:#f5f4ef;--muted:#a3a29a;--line:#3b3a37;--accent:#d97757;--bubble:#34332f;--card:#30302e;--code:#1f1e1d}}
+          *{box-sizing:border-box}
+          html,body{height:100%;margin:0}
+          body{display:flex;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+          button{font:inherit;color:inherit;cursor:pointer}
+          button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+          aside{width:272px;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:12px;gap:8px;flex-shrink:0}
+          .brand{font:600 20px Georgia,"Times New Roman",serif;padding:6px 8px}
+          .btn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 12px;text-align:left}
+          .btn:hover{border-color:var(--accent)}
+          #list{flex:1;overflow:auto;display:flex;flex-direction:column;gap:2px}
+          .item{display:flex;align-items:center;border-radius:8px;padding:2px 4px 2px 10px}
+          .item:hover,.item.on{background:var(--bubble)}
+          .item span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:6px 0;cursor:pointer;font-size:14px}
+          .item button{border:0;background:none;color:var(--muted);padding:4px 8px}
+          main{flex:1;display:flex;flex-direction:column;min-width:0}
+          header{display:none;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
+          header button{border:0;background:none;font-size:22px}
+          #scroll{flex:1;overflow:auto;padding:24px 16px}
+          .wrap{max-width:740px;margin:0 auto}
+          .empty{text-align:center;margin-top:18vh}
+          .empty h1{font:400 clamp(28px,5vw,40px)/1.2 Georgia,"Times New Roman",serif;margin:0 0 8px}
+          .empty p{color:var(--muted);margin:0}
+          .msg{margin:0 0 22px}
+          .msg.user{display:flex;justify-content:flex-end}
+          .msg.user div{background:var(--bubble);border-radius:16px;padding:10px 14px;max-width:85%;white-space:pre-wrap;overflow-wrap:anywhere}
+          .md{overflow-wrap:anywhere}
+          .md>:first-child{margin-top:0}
+          .md p,.md ul,.md ol{margin:.6em 0}
+          .md pre{position:relative;background:var(--code);border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto;font-size:13.5px}
+          .md code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em}
+          .md :not(pre)>code{background:var(--code);padding:1px 5px;border-radius:5px}
+          .md table{border-collapse:collapse;display:block;overflow:auto}
+          .md th,.md td{border:1px solid var(--line);padding:6px 10px}
+          .md blockquote{margin:.6em 0;padding-left:12px;border-left:3px solid var(--line);color:var(--muted)}
+          .cp{position:absolute;top:6px;right:6px;border:1px solid var(--line);background:var(--card);border-radius:6px;font-size:12px;padding:2px 8px}
+          .tools{margin-top:4px}
+          .tools button{border:0;background:none;color:var(--muted);font-size:13px;padding:2px 8px 2px 0}
+          .tools button:hover{color:var(--text)}
+          .dots::after{content:"●";color:var(--accent);animation:b 1s infinite}
+          @keyframes b{50%{opacity:.2}}
+          @media(prefers-reduced-motion:reduce){.dots::after{animation:none}}
+          form{padding:8px 16px 16px}
+          .box{max-width:740px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:10px 10px 10px 16px;display:flex;align-items:flex-end;gap:8px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+          textarea{flex:1;border:0;background:none;color:inherit;font:inherit;resize:none;max-height:200px;padding:6px 0;outline:none}
+          #go{border:0;background:var(--accent);color:#fff;width:38px;height:38px;border-radius:10px;font-size:18px}
+          #go.stop{background:var(--text);color:var(--bg)}
+          .note{max-width:740px;margin:6px auto 0;text-align:center;font-size:12px;color:var(--muted)}
+          dialog{border:1px solid var(--line);border-radius:16px;background:var(--bg);color:var(--text);width:min(460px,92vw);padding:20px}
+          dialog::backdrop{background:rgba(0,0,0,.4)}
+          dialog label{display:block;margin:12px 0 4px;font-size:14px;color:var(--muted)}
+          dialog input,dialog textarea{width:100%;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 10px;color:inherit;font:inherit}
+          dialog textarea{min-height:90px}
+          .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+          @media(max-width:760px){
+          aside{position:fixed;inset:0 auto 0 0;z-index:5;transform:translateX(-100%);transition:transform .2s;padding-top:calc(12px + env(safe-area-inset-top))}
+          aside.open{transform:none}
+          header{display:flex}
+          }
+          </style>
+          </head>
+          <body>
+          <aside id="side">
+            <div class="brand">Chat AI</div>
+            <button class="btn" id="new">+ Chat baru</button>
+            <div id="list"></div>
+            <button class="btn" id="open-set">Pengaturan</button>
+          </aside>
+          <main>
+            <header><button id="menu" aria-label="Buka menu">☰</button><strong id="ttl">Chat AI</strong></header>
+            <div id="scroll"><div class="wrap" id="msgs"></div></div>
+            <form id="f">
+              <div class="box">
+                <textarea id="in" rows="1" placeholder="Tanyakan apa saja" aria-label="Pesan"></textarea>
+                <button id="go" type="submit" aria-label="Kirim">↑</button>
+              </div>
+              <div class="note">AI bisa salah. Periksa kembali informasi penting.</div>
+            </form>
+          </main>
+
+          <dialog id="set">
+            <h2 style="margin:0 0 4px;font:600 20px Georgia,serif">Pengaturan</h2>
+            <label for="key">Gemini API key (disimpan hanya di perangkat Anda)</label>
+            <input id="key" type="password" autocomplete="off" placeholder="AIza...">
+            <label for="model">Model</label>
+            <input id="model" placeholder="gemini-2.5-flash">
+            <label for="sys">Instruksi sistem</label>
+            <textarea id="sys"></textarea>
+            <div class="row"><button class="btn" id="cancel" type="button">Batal</button><button class="btn" id="save" type="button">Simpan</button></div>
+          </dialog>
+
+          <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+          <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+          <script>
+          const $=s=>document.querySelector(s);
+          const store={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+          const DEF={key:'',model:'gemini-2.5-flash',sys:'Kamu adalah asisten AI yang ramah, cerdas, dan jujur. Jawab dalam bahasa yang dipakai pengguna, dengan jelas dan ringkas.'};
+          let chats=store.get('chats',[]),cur=store.get('cur',null),cfg={...DEF,...store.get('cfg',{})},ctrl=null;
+          const active=()=>chats.find(c=>c.id===cur);
+          const save=()=>{store.set('chats',chats);store.set('cur',cur)};
+          const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+          function paint(el,text){
+            el.innerHTML=DOMPurify.sanitize(marked.parse(text||''));
+            el.querySelectorAll('pre').forEach(p=>{
+              const b=document.createElement('button');b.className='cp';b.type='button';b.textContent='Salin';
+              b.onclick=()=>{navigator.clipboard.writeText(p.querySelector('code')?.innerText||p.innerText);b.textContent='Tersalin';setTimeout(()=>b.textContent='Salin',1500)};
+              p.appendChild(b);
+            });
+          }
+          function render(){
+            const c=active(),box=$('#msgs');
+            $('#ttl').textContent=c?c.title:'Chat AI';
+            $('#list').innerHTML='';
+            chats.forEach(x=>{
+              const d=document.createElement('div');d.className='item'+(x.id===cur?' on':'');
+              d.innerHTML=`<span>${esc(x.title)}</span><button aria-label="Hapus chat">✕</button>`;
+              d.querySelector('span').onclick=()=>{if(ctrl)return;cur=x.id;save();render();$('#side').classList.remove('open')};
+              d.querySelector('button').onclick=()=>{if(ctrl)return;chats=chats.filter(y=>y.id!==x.id);if(cur===x.id)cur=null;save();render()};
+              $('#list').appendChild(d);
+            });
+            box.innerHTML='';
+            if(!c||!c.messages.length){
+              box.innerHTML='<div class="empty"><h1>Ada yang bisa saya bantu?</h1><p>Mulai percakapan dengan Gemini.</p></div>';return;
+            }
+            c.messages.forEach((m,i)=>{
+              const d=document.createElement('div');d.className='msg '+(m.role==='user'?'user':'ai');
+              if(m.role==='user'){const b=document.createElement('div');b.textContent=m.text;d.appendChild(b)}
+              else{
+                const b=document.createElement('div');b.className='md';paint(b,m.text);d.appendChild(b);
